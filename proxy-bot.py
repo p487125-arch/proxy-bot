@@ -6,7 +6,9 @@ from datetime import datetime
 # ===== إعدادات البوت =====
 BOT_TOKEN = "8790087941:AAGgXfJRSH8ScF9bh-Bo9-xxdoBFkbR0XvQ"
 RAILWAY_TOKEN = "81ba76e0-b927-4b0c-9fc5-56e84e97cfb0"
-PROJECT_ID = "cc78c1f8"  # من رابط railway
+PROJECT_ID = "cc78c1f8-683e-4217-86bf-d93c1da9ede6"
+SERVICE_ID = "123ac0e4-023f-4fcf-8a17-728e7b07b95f"
+ENVIRONMENT_ID = "99b44780-2f46-4ea8-92c8-265a23de46f1"
 PROXY_LINK = "tg://proxy?server=junction.proxy.rlwy.net&port=26031&secret=ee000000000000000000000000000000017777772e676f6f676c652e636f6d"
 
 # ===== Railway GraphQL API =====
@@ -27,35 +29,28 @@ async def railway_request(query, variables=None):
 
 async def get_deployments():
     query = """
-    query {
-      projects {
+    query($serviceId: String!, $environmentId: String!) {
+      deployments(
+        input: { serviceId: $serviceId, environmentId: $environmentId }
+        last: 1
+      ) {
         edges {
           node {
             id
-            name
-            services {
-              edges {
-                node {
-                  id
-                  name
-                  deployments(last: 1) {
-                    edges {
-                      node {
-                        id
-                        status
-                        createdAt
-                      }
-                    }
-                  }
-                }
-              }
+            status
+            createdAt
+            service {
+              name
             }
           }
         }
       }
     }
     """
-    return await railway_request(query)
+    return await railway_request(query, {
+        "serviceId": SERVICE_ID,
+        "environmentId": ENVIRONMENT_ID
+    })
 
 async def get_logs(deployment_id):
     query = """
@@ -134,22 +129,15 @@ async def handle_stats(chat_id):
     
     try:
         data = await get_deployments()
-        projects = data.get("data", {}).get("projects", {}).get("edges", [])
+        deployments = data.get("data", {}).get("deployments", {}).get("edges", [])
         
-        deployment_id = None
-        for project in projects:
-            for service in project["node"]["services"]["edges"]:
-                svc_name = service["node"]["name"]
-                if "mtprotoproxy" in svc_name:
-                    deployments = service["node"]["deployments"]["edges"]
-                    if deployments:
-                        deployment_id = deployments[0]["node"]["id"]
-                        status = deployments[0]["node"]["status"]
-                        break
-        
-        if not deployment_id:
+        if not deployments:
             await send_message(chat_id, "❌ ما قدرت أجد البروكسي")
             return
+        
+        dep = deployments[0]["node"]
+        deployment_id = dep["id"]
+        status = dep["status"]
         
         logs_data = await get_logs(deployment_id)
         logs = logs_data.get("data", {}).get("deploymentLogs", [])
@@ -179,21 +167,13 @@ async def handle_logs(chat_id):
     
     try:
         data = await get_deployments()
-        projects = data.get("data", {}).get("projects", {}).get("edges", [])
+        deployments = data.get("data", {}).get("deployments", {}).get("edges", [])
         
-        deployment_id = None
-        for project in projects:
-            for service in project["node"]["services"]["edges"]:
-                svc_name = service["node"]["name"]
-                if "mtprotoproxy" in svc_name:
-                    deployments = service["node"]["deployments"]["edges"]
-                    if deployments:
-                        deployment_id = deployments[0]["node"]["id"]
-                        break
-        
-        if not deployment_id:
+        if not deployments:
             await send_message(chat_id, "❌ ما قدرت أجد البروكسي")
             return
+        
+        deployment_id = deployments[0]["node"]["id"]
         
         logs_data = await get_logs(deployment_id)
         logs = logs_data.get("data", {}).get("deploymentLogs", [])
@@ -202,7 +182,7 @@ async def handle_logs(chat_id):
             await send_message(chat_id, "📋 ما في لوق حالياً")
             return
         
-        text = "📋 <b>آخر 20 سطر من اللوق:</b>\n\n<code>"
+        text = "📋 <b>آخر سطور من اللوق:</b>\n\n<code>"
         for log in logs[-10:]:
             msg = log.get("message", "").strip()
             if msg:
@@ -227,24 +207,22 @@ async def handle_status(chat_id):
     
     try:
         data = await get_deployments()
-        projects = data.get("data", {}).get("projects", {}).get("edges", [])
+        deployments = data.get("data", {}).get("deployments", {}).get("edges", [])
         
         text = "🖥️ <b>حالة السيرفر:</b>\n\n"
         
-        for project in projects:
-            proj_name = project["node"]["name"]
-            for service in project["node"]["services"]["edges"]:
-                svc_name = service["node"]["name"]
-                deployments = service["node"]["deployments"]["edges"]
-                if deployments:
-                    dep = deployments[0]["node"]
-                    status = dep["status"]
-                    created = dep["createdAt"][:10]
-                    
-                    emoji = "🟢" if status == "SUCCESS" else "🔴"
-                    text += f"{emoji} <b>{svc_name}</b>\n"
-                    text += f"   الحالة: {status}\n"
-                    text += f"   آخر deploy: {created}\n\n"
+        if not deployments:
+            text += "❌ ما في بيانات"
+        else:
+            dep = deployments[0]["node"]
+            status = dep["status"]
+            created = dep["createdAt"][:10]
+            svc_name = dep.get("service", {}).get("name", "mtprotoproxy")
+            
+            emoji = "🟢" if status == "SUCCESS" else "🔴"
+            text += f"{emoji} <b>{svc_name}</b>\n"
+            text += f"   الحالة: {status}\n"
+            text += f"   آخر deploy: {created}\n"
         
         keyboard = [[{"text": "🔄 تحديث", "callback_data": "status"}]]
         await send_with_keyboard(chat_id, text, keyboard)
@@ -309,4 +287,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-        
+    
