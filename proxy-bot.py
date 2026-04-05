@@ -139,11 +139,13 @@ async def handle_stats(chat_id):
         deployment_id = None
         for project in projects:
             for service in project["node"]["services"]["edges"]:
-                deployments = service["node"]["deployments"]["edges"]
-                if deployments:
-                    deployment_id = deployments[0]["node"]["id"]
-                    status = deployments[0]["node"]["status"]
-                    break
+                svc_name = service["node"]["name"]
+                if "mtprotoproxy" in svc_name:
+                    deployments = service["node"]["deployments"]["edges"]
+                    if deployments:
+                        deployment_id = deployments[0]["node"]["id"]
+                        status = deployments[0]["node"]["status"]
+                        break
         
         if not deployment_id:
             await send_message(chat_id, "❌ ما قدرت أجد البروكسي")
@@ -182,10 +184,12 @@ async def handle_logs(chat_id):
         deployment_id = None
         for project in projects:
             for service in project["node"]["services"]["edges"]:
-                deployments = service["node"]["deployments"]["edges"]
-                if deployments:
-                    deployment_id = deployments[0]["node"]["id"]
-                    break
+                svc_name = service["node"]["name"]
+                if "mtprotoproxy" in svc_name:
+                    deployments = service["node"]["deployments"]["edges"]
+                    if deployments:
+                        deployment_id = deployments[0]["node"]["id"]
+                        break
         
         if not deployment_id:
             await send_message(chat_id, "❌ ما قدرت أجد البروكسي")
@@ -305,4 +309,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-
+        
